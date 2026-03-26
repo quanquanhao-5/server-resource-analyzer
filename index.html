@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>服务器资源分析工具</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+            background: #f5f7fa;
+            color: #333;
+            line-height: 1.6;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px 30px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .header h1 {
+            font-size: 24px;
+            font-weight: 600;
+        }
+
+        .container {
+            display: flex;
+            gap: 20px;
+            padding: 20px;
+            max-width: 1800px;
+            margin: 0 auto;
+            min-height: calc(100vh - 80px);
+        }
+
+        .panel {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .left-panel {
+            flex: 0 0 500px;
+            min-width: 400px;
+        }
+
+        .right-panel {
+            flex: 1;
+            min-width: 600px;
+        }
+
+        .panel-header {
+            background: #f8f9fa;
+            padding: 15px 20px;
+            border-bottom: 1px solid #e9ecef;
+            font-weight: 600;
+            font-size: 16px;
+            color: #495057;
+        }
+
+        .panel-content {
+            padding: 20px;
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .step-label {
+            font-weight: 600;
+            color: #667eea;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ced4da;
+            border-radius: 6px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            resize: vertical;
+            min-height: 300px;
+            margin-bottom: 15px;
+            background: #fff;
+            transition: border-color 0.2s;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 10px 24px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn-success {
+            background: #28a745;
+        }
+
+        .btn-success:hover {
+            background: #218838;
+        }
+
+        .machine-list {
+            margin-top: 15px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .machine-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 15px;
+            background: #ffffff;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border: 1px solid #e0e6ed;
+            transition: all 0.2s;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+
+        .machine-item:hover {
+            border-color: #667eea;
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.15);
+        }
+
+        .machine-spec {
+            flex: 1;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            font-weight: 500;
+            color: #2d3748;
+            padding: 6px 10px;
+            background: #f7fafc;
+            border-radius: 4px;
+            border: 1px solid #e2e8f0;
+        }
+
+        .type-selector {
+            display: flex;
+            gap: 8px;
+            background: #f1f5f9;
+            padding: 4px;
+            border-radius: 6px;
+        }
+
+        .type-option {
+            padding: 6px 16px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 2px solid transparent;
+            user-select: none;
+        }
+
+        .type-option.cvm-option {
+            color: #1976d2;
+            background: #e3f2fd;
+        }
+
+        .type-option.cvm-option:hover {
+            background: #bbdefb;
+        }
+
+        .type-option.cvm-option.active {
+            background: #1976d2;
+            color: white;
+            border-color: #1565c0;
+        }
+
+        .type-option.gpu-option {
+            color: #c2185b;
+            background: #fce4ec;
+        }
+
+        .type-option.gpu-option:hover {
+            background: #f8bbd0;
+        }
+
+        .type-option.gpu-option.active {
+            background: #c2185b;
+            color: white;
+            border-color: #ad1457;
+        }
+
+        .coefficient-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .coefficient-label {
+            font-size: 11px;
+            color: #6c757d;
+            font-weight: 500;
+        }
+
+        .coefficient-input {
+            width: 70px;
+            padding: 8px 10px;
+            border: 1px solid #ced4da;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            text-align: center;
+            background: white;
+            transition: all 0.2s;
+        }
+
+        .coefficient-input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .coefficient-input:hover {
+            border-color: #a0aec0;
+        }
+
+        .filter-section {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 6px;
+            border: 1px solid #e9ecef;
+        }
+
+        .filter-label {
+            font-weight: 600;
+            margin-bottom: 10px;
+            font-size: 14px;
+            color: #495057;
+        }
+
+        .checkbox-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .checkbox-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .checkbox-item input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            accent-color: #667eea;
+        }
+
+        .checkbox-item label {
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .table-container {
+            margin-bottom: 30px;
+        }
+
+        .table-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            color: #495057;
+            padding-bottom: 8px;
+            border-bottom: 2px solid #667eea;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            font-size: 13px;
+            margin-bottom: 15px;
+        }
+
+        table th {
+            background: #667eea;
+            color: white;
+            font-weight: 600;
+            padding: 12px 10px;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        table td {
+            padding: 10px;
+            text-align: center;
+            border-bottom: 1px solid #e9ecef;
+            border-right: 1px solid #e9ecef;
+        }
+
+        table tr:hover td {
+            background: #f8f9fa;
+        }
+
+        table td:first-child {
+            font-weight: 600;
+            background: #f8f9fa;
+            text-align: left;
+        }
+
+        table td:first-child:hover {
+            background: #e9ecef;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #6c757d;
+        }
+
+        .action-bar {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        @media (max-width: 1200px) {
+            .container {
+                flex-direction: column;
+            }
+
+            .left-panel,
+            .right-panel {
+                flex: none;
+                width: 100%;
+                min-width: auto;
+            }
+
+            .left-panel {
+                max-height: 600px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>服务器资源分析工具</h1>
+    </div>
+
+    <div class="container">
+        <!-- 左侧输入窗口 -->
+        <div class="panel left-panel">
+            <div class="panel-header">数据输入</div>
+            <div class="panel-content">
+                <!-- 第一步：输入文本 -->
+                <div class="step-label">第一步：输入资源信息</div>
+                <textarea id="inputText" placeholder="请输入资源信息，格式示例：
+
+上海五区 SA9.96XLARGE1152 长期预扣 204台
+78336核
+
+南京二区 SA4.96XLARGE1152 长期预扣 128台
+49152核
+
+..."></textarea>
+                <button class="btn" onclick="parseInput()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                        <path d="M12 8v8"></path>
+                        <path d="M8 12h8"></path>
+                    </svg>
+                    解析文本
+                </button>
+
+                <!-- 第二步：机型分类 -->
+                <div class="step-label" style="margin-top: 25px;">第二步：机型分类</div>
+                <div style="font-size: 13px; color: #6c757d; margin-bottom: 12px;">
+                    点击 CVM 或 GPU 切换机型分类
+                </div>
+                <div id="machineList" class="machine-list">
+                    <div style="text-align: center; color: #6c757d; padding: 30px;">
+                        请先解析文本
+                    </div>
+                </div>
+
+                <!-- 第三步：修正系数 -->
+                <div class="step-label" style="margin-top: 25px;">第三步：修正系数</div>
+                <div style="font-size: 13px; color: #6c757d; margin-bottom: 12px;">
+                    直接在输入框中修改卡数系数（GPU）或核数系数（CVM）
+                </div>
+                <button class="btn btn-success" onclick="generateTables()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M6 9l6 6 6-6"></path>
+                    </svg>
+                    生成表格
+                </button>
+            </div>
+        </div>
+
+        <!-- 右侧输出窗口 -->
+        <div class="panel right-panel">
+            <div class="panel-header">数据输出</div>
+            <div class="panel-content">
+                <div class="action-bar">
+                    <button class="btn" onclick="exportToExcel()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"></path>
+                            <path d="M7 10l5 5 5-5"></path>
+                            <path d="M12 15V3"></path>
+                        </svg>
+                        导出 Excel
+                    </button>
+                </div>
+
+                <div class="filter-section">
+                    <div class="filter-label">机型筛选</div>
+                    <div id="filterGroup" class="checkbox-group">
+                        <div style="color: #6c757d;">暂无数据</div>
+                    </div>
+                </div>
+
+                <div id="outputArea">
+                    <div class="empty-state">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="80" height="80" style="margin-bottom: 20px; opacity: 0.3;">
+                            <path d="M9 11l3 3L22 4"></path>
+                            <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"></path>
+                        </svg>
+                        <p>请解析数据并生成表格</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 存储解析后的数据
+        let parsedData = [];
+        let machines = {}; // 存储机型信息 {spec: {type, coefficient}}
+
+        // GPU 卡数系数默认值
+        const GPU_DEFAULT_COEFFICIENT = {
+            'HCCPNV6.96XLARGE2304': 8,
+            'GC88.96XLARGE1152': 4
+        };
+
+        // 默认勾选的机型
+        const DEFAULT_MACHINES = ['SA4', 'SA9', 'ITA5', 'MA4', 'HCCPNV6', 'GC88'];
+
+        // 解析输入文本
+        function parseInput() {
+            const inputText = document.getElementById('inputText').value.trim();
+            if (!inputText) {
+                alert('请输入文本信息');
+                return;
+            }
+
+            parsedData = [];
+            const lines = inputText.split('\n').map(line => line.trim()).filter(line => line);
+
+            let currentInfo = null;
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+
+                // 判断是否是新信息组开始（上海/南京开头）
+                if (line.startsWith('上海') || line.startsWith('南京')) {
+                    if (currentInfo) {
+                        parsedData.push(currentInfo);
+                    }
+
+                    const parts = line.split(/\s+/);
+                    currentInfo = {
+                        zone: parts[0],
+                        spec: parts[1],
+                        reserveType: parts[2],
+                        machines: parts[3].replace('台', ''),
+                        cores: ''
+                    };
+                } else if (currentInfo && line.match(/^\d+核?$/)) {
+                    // 核数行
+                    currentInfo.cores = line.replace('核', '');
+                    parsedData.push(currentInfo);
+                    currentInfo = null;
+                }
+            }
+
+            if (parsedData.length === 0) {
+                alert('未解析到有效数据，请检查格式');
+                return;
+            }
+
+            displayMachineList();
+        }
+
+        // 显示机型列表和分类选择
+        function displayMachineList() {
+            const machineList = document.getElementById('machineList');
+
+            // 收集所有唯一机型
+            const uniqueSpecs = [...new Set(parsedData.map(item => item.spec))];
+
+            let html = '';
+
+            uniqueSpecs.forEach(spec => {
+                // 判断机型名称（点号前的部分）
+                const machineName = spec.split('.')[0];
+
+                // 优先使用已存储的类型，否则根据名称判断
+                let type;
+                let coefficient;
+
+                if (machines[spec] && machines[spec].type) {
+                    // 使用已存储的类型和系数
+                    type = machines[spec].type;
+                    coefficient = machines[spec].coefficient;
+                } else {
+                    // 首次解析，根据名称判断类型
+                    const firstChar = machineName.charAt(0).toUpperCase();
+
+                    if (['G', 'H', 'P'].includes(firstChar)) {
+                        type = 'gpu';
+                    } else if (['S', 'M', 'I'].includes(firstChar)) {
+                        type = 'cvm';
+                    } else {
+                        type = 'cvm'; // 默认为 CVM
+                    }
+
+                    // 计算默认系数
+                    coefficient = calculateCoefficient(spec, type);
+
+                    // 保存到 machines 对象
+                    machines[spec] = { type, coefficient };
+                }
+
+                const cvmActive = type === 'cvm' ? 'active' : '';
+                const gpuActive = type === 'gpu' ? 'active' : '';
+                const unitText = type === 'gpu' ? '卡数' : '核数';
+
+                html += `
+                    <div class="machine-item">
+                        <div class="machine-spec">${spec}</div>
+                        <div class="type-selector">
+                            <div class="type-option cvm-option ${cvmActive}" onclick="changeMachineType('${spec}', 'cvm')">CVM</div>
+                            <div class="type-option gpu-option ${gpuActive}" onclick="changeMachineType('${spec}', 'gpu')">GPU</div>
+                        </div>
+                        <div class="coefficient-wrapper">
+                            <div class="coefficient-label">${unitText}系数</div>
+                            <input type="number" class="coefficient-input" value="${coefficient}" onchange="updateCoefficient('${spec}', this.value)">
+                        </div>
+                    </div>
+                `;
+            });
+
+            machineList.innerHTML = html;
+        }
+
+        // 计算系数
+        function calculateCoefficient(spec, type) {
+            if (type === 'gpu') {
+                // GPU: 优先使用默认值，否则为8
+                return GPU_DEFAULT_COEFFICIENT[spec] || 8;
+            } else {
+                // CVM: 计算核数系数
+                // 格式: {机型名}.{a}XLARGE{b}
+                const match = spec.match(/\.(\d+)XLARGE(\d*)/);
+                if (match) {
+                    const a = parseInt(match[1]);
+                    return 4 * a;
+                }
+                return 0;
+            }
+        }
+
+        // 切换机型类型
+        function changeMachineType(spec, newType) {
+            if (!machines[spec]) {
+                machines[spec] = {};
+            }
+
+            machines[spec].type = newType;
+            machines[spec].coefficient = calculateCoefficient(spec, newType);
+
+            displayMachineList();
+        }
+
+        // 更新系数
+        function updateCoefficient(spec, value) {
+            if (!machines[spec]) {
+                machines[spec] = {};
+            }
+            machines[spec].coefficient = parseFloat(value) || 0;
+        }
+
+        // 生成表格
+        function generateTables() {
+            const outputArea = document.getElementById('outputArea');
+
+            if (parsedData.length === 0) {
+                alert('请先解析文本');
+                return;
+            }
+
+            // 数据处理 - 汇总同一可用区同一机型的数据
+            const data = {};
+
+            parsedData.forEach(item => {
+                if (!machines[item.spec]) return;
+
+                const machineName = item.spec.split('.')[0];
+                const coefficient = machines[item.spec].coefficient;
+                const calculatedValue = item.machines * coefficient;
+
+                if (!data[machineName]) {
+                    data[machineName] = {};
+                }
+
+                if (!data[machineName][item.zone]) {
+                    data[machineName][item.zone] = {};
+                }
+
+                // 汇总：如果同一可用区同一规格有多条数据，累加台数和计算值
+                if (!data[machineName][item.zone][item.spec]) {
+                    data[machineName][item.zone][item.spec] = {
+                        machines: 0,
+                        calculated: 0
+                    };
+                }
+
+                data[machineName][item.zone][item.spec].machines += parseInt(item.machines);
+                data[machineName][item.zone][item.spec].calculated += calculatedValue;
+            });
+
+            // 更新筛选框
+            updateFilterGroup(data);
+
+            // 显示表格
+            displayTables(data);
+        }
+
+        // 更新筛选框
+        function updateFilterGroup(data) {
+            const filterGroup = document.getElementById('filterGroup');
+            const machineNames = Object.keys(data).sort();
+
+            if (machineNames.length === 0) {
+                filterGroup.innerHTML = '<div style="color: #6c757d;">暂无数据</div>';
+                return;
+            }
+
+            let html = `
+                <div class="checkbox-item">
+                    <input type="checkbox" id="selectAll" onchange="toggleAllMachines(this)" checked>
+                    <label for="selectAll">全选</label>
+                </div>
+            `;
+
+            machineNames.forEach(name => {
+                const checked = DEFAULT_MACHINES.includes(name) ? 'checked' : '';
+                html += `
+                    <div class="checkbox-item">
+                        <input type="checkbox" id="filter_${name}" value="${name}" onchange="displayTables()" ${checked}>
+                        <label for="filter_${name}">${name}</label>
+                    </div>
+                `;
+            });
+
+            filterGroup.innerHTML = html;
+        }
+
+        // 切换所有机型
+        function toggleAllMachines(checkbox) {
+            document.querySelectorAll('#filterGroup input[type="checkbox"]').forEach(cb => {
+                if (cb.id !== 'selectAll') {
+                    cb.checked = checkbox.checked;
+                }
+            });
+            displayTables();
+        }
+
+        // 显示表格
+        function displayTables(savedData = null) {
+            const outputArea = document.getElementById('outputArea');
+
+            // 获取选中的机型
+            const selectedMachines = Array.from(
+                document.querySelectorAll('#filterGroup input[type="checkbox"]:checked')
+            ).map(cb => cb.value).filter(v => v); // 过滤掉 'selectAll'
+
+            if (selectedMachines.length === 0) {
+                outputArea.innerHTML = '<div class="empty-state"><p>请选择要显示的机型</p></div>';
+                return;
+            }
+
+            // 重新组织数据 - 汇总同一可用区同一规格的数据
+            let data = {};
+            parsedData.forEach(item => {
+                if (!machines[item.spec]) return;
+
+                const machineName = item.spec.split('.')[0];
+                const coefficient = machines[item.spec].coefficient;
+                const calculatedValue = item.machines * coefficient;
+
+                if (!data[machineName]) {
+                    data[machineName] = {};
+                }
+
+                if (!data[machineName][item.zone]) {
+                    data[machineName][item.zone] = {};
+                }
+
+                // 初始化数据结构
+                if (!data[machineName][item.zone][item.spec]) {
+                    data[machineName][item.zone][item.spec] = {
+                        machines: 0,
+                        calculated: 0
+                    };
+                }
+
+                // 累加数据
+                data[machineName][item.zone][item.spec].machines += parseInt(item.machines);
+                data[machineName][item.zone][item.spec].calculated += calculatedValue;
+            });
+
+            let html = '';
+
+            // 为每个机型生成两个表格
+            selectedMachines.forEach(machineName => {
+                if (!data[machineName]) return;
+
+                // 获取该机型的类型
+                let machineType = 'cvm';
+                for (let spec in machines) {
+                    if (spec.startsWith(machineName)) {
+                        machineType = machines[spec].type;
+                        break;
+                    }
+                }
+
+                const unit = machineType === 'gpu' ? '卡数' : '核数';
+
+                // 收集所有规格和可用区
+                const specs = new Set();
+                const zones = new Set();
+
+                Object.values(data[machineName]).forEach(zoneData => {
+                    Object.keys(zoneData).forEach(spec => {
+                        specs.add(spec);
+                    });
+                });
+                Object.keys(data[machineName]).forEach(zone => zones.add(zone));
+
+                const specList = Array.from(specs).sort();
+                const zoneList = Array.from(zones).sort();
+
+                // 生成台数表格
+                html += '<div class="table-container">';
+                html += '<div class="table-title">' + machineName + ' - 台数</div>';
+
+                html += '<table>';
+                html += '<thead><tr>';
+                html += '<th>机型</th>';
+                html += '<th>可用区</th>';
+                specList.forEach(function(spec) {
+                    html += '<th>' + spec + '</th>';
+                });
+                html += '</tr></thead><tbody>';
+
+                zoneList.forEach(function(zone) {
+                    html += '<tr>';
+                    html += '<td>' + machineName + '</td>';
+                    html += '<td>' + zone + '</td>';
+
+                    specList.forEach(function(spec) {
+                        var value = data[machineName][zone][spec] ? data[machineName][zone][spec].machines : '';
+                        html += '<td>' + (value ? value.toLocaleString() : '') + '</td>';
+                    });
+
+                    html += '</tr>';
+                });
+
+                html += '</tbody></table>';
+                html += '</div>';
+
+                // 生成核数/卡数表格
+                html += '<div class="table-container">';
+                html += '<div class="table-title">' + machineName + ' - ' + unit + '</div>';
+
+                html += '<table>';
+                html += '<thead><tr>';
+                html += '<th>机型</th>';
+                html += '<th>可用区</th>';
+                specList.forEach(function(spec) {
+                    html += '<th>' + spec + '</th>';
+                });
+                html += '</tr></thead><tbody>';
+
+                zoneList.forEach(function(zone) {
+                    html += '<tr>';
+                    html += '<td>' + machineName + '</td>';
+                    html += '<td>' + zone + '</td>';
+
+                    specList.forEach(function(spec) {
+                        var value = data[machineName][zone][spec] ? data[machineName][zone][spec].calculated : '';
+                        html += '<td>' + (value ? value.toLocaleString() : '') + '</td>';
+                    });
+
+                    html += '</tr>';
+                });
+
+                html += '</tbody></table>';
+                html += '</div>';
+            });
+
+            if (html === '') {
+                html = '<div class="empty-state"><p>暂无数据</p></div>';
+            }
+
+            outputArea.innerHTML = html;
+        }
+
+        // 导出 Excel
+        function exportToExcel() {
+            const outputArea = document.getElementById('outputArea');
+            const tables = outputArea.querySelectorAll('table');
+
+            if (tables.length === 0) {
+                alert('没有可导出的表格');
+                return;
+            }
+
+            // 创建工作簿
+            const wb = XLSX.utils.book_new();
+
+            // 为每个表格创建工作表
+            tables.forEach(function(table, index) {
+                var ws = XLSX.utils.table_to_sheet(table);
+                var title = table.parentElement.querySelector('.table-title').textContent;
+
+                // 添加工作表
+                XLSX.utils.book_append_sheet(wb, ws, title.substring(0, 31));
+            });
+
+            // 导出文件
+            XLSX.writeFile(wb, '服务器资源分析.xlsx');
+        }
+    </script>
+</body>
+</html>
